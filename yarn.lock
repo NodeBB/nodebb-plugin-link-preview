@@ -507,10 +507,10 @@ lines-and-columns@^1.1.6:
   resolved "https://registry.npmjs.org/lines-and-columns/-/lines-and-columns-1.2.4.tgz"
   integrity sha512-7ylylesZQ/PV29jhEDl3Ufjo6ZX7gCqJr5F7PKrqc93v7fzSymt1BpwEU8nAUXs8qzzvqhbjhK5QZg6Mt/HkBg==
 
-link-preview-js@^5.0.0:
-  version "5.0.1"
-  resolved "https://registry.npmjs.org/link-preview-js/-/link-preview-js-5.0.1.tgz"
-  integrity sha512-Ed+VzWurNu8dIqJUFYtdRCvDW1HsJOE4k0srJrynbhal+xgCaET0z4VP7JOLN6OuxXEFUZLRp8BQiCw6xweehg==
+link-preview-js@^6.0.0:
+  version "6.0.1"
+  resolved "https://registry.npmjs.org/link-preview-js/-/link-preview-js-6.0.1.tgz"
+  integrity sha512-9NChKRQz2spKgtKlkYkW1VsGzp66EPetAmCebE7uRlTOQagbus69gzwNSK21FOYFOt25cpjVGgpNSnL5xpdwTQ==
   dependencies:
     cheerio "1.0.0-rc.11"
     undici "^8.6.0"
