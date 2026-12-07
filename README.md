@@ -2,7 +2,7 @@
 
 This plugin adds in additional post parsing capability to NodeBB so that any external links are automatically expanded into an interactive box containing any available metadata (e.g. photo, title, description, etc.)
 
-The content shown in the box is powered by [Open Graph tags](https://ogp.me), and this plugin uses [link-preview-js](https://www.npmjs.com/package/link-preview-js) in the backend.
+The content shown in the box is powered by [Open Graph tags](https://ogp.me), and this plugin uses [linkpeek](https://www.npmjs.com/package/linkpeek) in the backend.
 
 ## Installation
 
