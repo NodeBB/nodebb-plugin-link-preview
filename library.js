@@ -1,8 +1,7 @@
 
 'use strict';
 
-const dns = require('dns');
-const { getLinkPreview } = require('link-preview-js');
+const { preview: getLinkPreview, createPinnedFetch } = require('linkpeek/node');
 const { isURL } = require('validator');
 
 const nconf = nodebb.require('nconf');
@@ -44,42 +43,50 @@ plugin.applyDefaults = async (data) => {
 	return data;
 };
 
+// Resolves DNS once per hop, blocks private/internal addresses and connects to the checked IP
+const pinnedFetch = createPinnedFetch();
+
+function isSameSite(fromUrl, toUrl) {
+	const { hostname: from } = new URL(fromUrl);
+	const { hostname: to } = new URL(toUrl);
+	return to === from || to === `www.${from}` || `www.${to}` === from;
+}
+
 async function preview(url) {
-	return getLinkPreview(url, {
-		resolveDNSHost: async url => new Promise((resolve, reject) => {
-			const { hostname } = new URL(url);
-			dns.lookup(hostname, (err, address) => {
-				if (err) {
-					reject(err);
-					return;
-				}
+	let contentType;
+	// Same redirect rule as before: only follow redirects within the same host (or its www. variant)
+	const fetchSameSite = async (input, init) => {
+		const response = await pinnedFetch(input, init);
+		const location = response.headers.get('location');
+		if (location && response.status >= 300 && response.status < 400 && !isSameSite(input, new URL(location, input))) {
+			throw new Error(`redirect to another host: ${location}`);
+		}
+		contentType = response.headers.get('content-type') || undefined;
+		return response;
+	};
 
-				resolve(address); // if address resolves to localhost or '127.0.0.1' library will throw an error
-			});
-		}),
-		followRedirects: `manual`,
-		handleRedirects: (baseURL, forwardedURL) => {
-			const urlObj = new URL(baseURL);
-			const forwardedURLObj = new URL(forwardedURL);
-			if (
-				forwardedURLObj.hostname === urlObj.hostname ||
-				forwardedURLObj.hostname === `www.${urlObj.hostname}` ||
-				`www.${forwardedURLObj.hostname}` === urlObj.hostname
-			) {
-				return true;
-			}
-
-			return false;
-		},
-	}).then((preview) => {
+	try {
+		const result = await getLinkPreview(url, { fetch: fetchSameSite, timeout: 3000 });
+		const hostname = new URL(result.url).hostname.replace(/^www\./, '');
+		const preview = {
+			url: result.url,
+			title: result.title || '',
+			description: result.description || '',
+			// linkpeek falls back to the hostname, which the template already shows next to the site name
+			siteName: result.siteName !== hostname ? result.siteName : undefined,
+			mediaType: result.mediaType,
+			contentType: contentType && contentType.split(';')[0].trim(),
+			images: result.image ? [result.image] : [],
+			favicons: result.favicon ? [result.favicon] : [],
+		};
 		// winston.verbose(`[link-preview] ${preview.url} (${preview.contentType}, cache: miss)`);
 		cache.set(`link-preview:${url}`, preview);
 
 		return preview;
-	}).catch(() => {
+	} catch {
 		// winston.verbose(`[link-preview] ${url} (invalid, cache: miss)`);
 		cache.set(`link-preview:${url}`, { url });
-	});
+	}
 }
 
 async function process(content, { type, pid, tid, attachments }) {
