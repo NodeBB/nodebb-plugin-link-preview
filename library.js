@@ -1,11 +1,12 @@
 
 'use strict';
 
-const { preview: getLinkPreview, createPinnedFetch } = require('linkpeek/node');
+const { preview: getLinkPreview } = require('linkpeek');
 const { isURL } = require('validator');
 
 const nconf = nodebb.require('nconf');
 const meta = nodebb.require('./src/meta');
+const request = nodebb.require('./src/request');
 const cacheCreate = nodebb.require('./src/cacheCreate');
 const cache = cacheCreate({
 	name: 'link-preview',
@@ -43,8 +44,9 @@ plugin.applyDefaults = async (data) => {
 	return data;
 };
 
-// Resolves DNS once per hop, blocks private/internal addresses and connects to the checked IP
-const pinnedFetch = createPinnedFetch();
+const TIMEOUT = 3000;
+// Statuses whose Response may not carry a body
+const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
 
 function isSameSite(fromUrl, toUrl) {
 	const { hostname: from } = new URL(fromUrl);
@@ -52,11 +54,32 @@ function isSameSite(fromUrl, toUrl) {
 	return to === from || to === `www.${from}` || `www.${to}` === from;
 }
 
+// Lets linkpeek fetch through core's request module, so every hop goes through
+// request.check() (reserved IP ranges, DNS-pinned connection, forum allow-list).
+// linkpeek asks for redirect: 'manual' and calls this again for each hop.
+async function fetchViaCore(input, init) {
+	const headers = {};
+	for (const [name, value] of Object.entries(init.headers || {})) {
+		// lower-case so these replace core's defaults instead of being merged with them
+		headers[name.toLowerCase()] = value;
+	}
+	const { body, response } = await request.getBuffer(String(input), {
+		headers,
+		redirect: 'manual',
+		timeout: TIMEOUT,
+	});
+	return new Response(NULL_BODY_STATUSES.has(response.status) ? null : body, {
+		status: response.status,
+		statusText: response.statusText,
+		headers: response.headers,
+	});
+}
+
 async function preview(url) {
 	let contentType;
 	// Same redirect rule as before: only follow redirects within the same host (or its www. variant)
 	const fetchSameSite = async (input, init) => {
-		const response = await pinnedFetch(input, init);
+		const response = await fetchViaCore(input, init);
 		const location = response.headers.get('location');
 		if (location && response.status >= 300 && response.status < 400 && !isSameSite(input, new URL(location, input))) {
 			throw new Error(`redirect to another host: ${location}`);
@@ -66,7 +89,12 @@ async function preview(url) {
 	};
 
 	try {
-		const result = await getLinkPreview(url, { fetch: fetchSameSite, timeout: 3000 });
+		const result = await getLinkPreview(url, {
+			fetch: fetchSameSite,
+			timeout: TIMEOUT,
+			// core's request.check() above is the address check, so the forum's allow-list applies
+			allowPrivateIPs: true,
+		});
 		const hostname = new URL(result.url).hostname.replace(/^www\./, '');
 		const preview = {
 			url: result.url,
