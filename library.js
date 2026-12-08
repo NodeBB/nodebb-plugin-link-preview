@@ -431,6 +431,9 @@ async function handleSpecialEmbed(url) {
 	return false;
 }
 
+// Exposed for the tests in test/index.js
+plugin.preview = preview;
+
 plugin.onParse = async (payload) => {
 	if (typeof payload === 'string') { // raw
 		const type = 'default';
