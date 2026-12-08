@@ -19,13 +19,17 @@
 /* globals describe, it, before, after, beforeEach */
 
 const assert = require('assert');
+const dns = require('dns');
 const http = require('http');
 
 const db = nodebb.require('./test/mocks/databasemock');
 const nconf = nodebb.require('nconf');
 
-// Fixture pages, served from the forum's own hostname: core's request module
-// allows that host, while every other private address stays blocked.
+// Fixture pages, served on loopback under FIXTURE_HOST. linkpeek refuses
+// localhost and IP literals by name, and core's request module refuses private
+// answers unless the host is on its allow-list, so the tests put FIXTURE_HOST
+// on that allow-list and resolve it to 127.0.0.1.
+const FIXTURE_HOST = 'link-preview-fixture.test';
 const pages = {
 	'/sjis': {
 		type: 'text/html; charset=Shift_JIS',
@@ -63,16 +67,27 @@ const pages = {
 describe('nodebb-plugin-link-preview', () => {
 	let server;
 	let base;
-	let host;
 	let lastUserAgent;
+	let allowList;
+	const { lookup } = dns.promises;
 	let meta;
 	let plugin;
 
-	before((done) => {
+	before(async () => {
 		// Required here: NodeBB core has to finish loading before the plugin pulls in its modules
 		meta = nodebb.require('./src/meta');
 		plugin = require('../library');
-		host = nconf.get('url_parsed').hostname;
+		({ allowList } = nodebb.require('./src/ssrf'));
+		// The first request check rebuilds the allow-list, so let that happen before adding to it
+		await nodebb.require('./src/request').check(nconf.get('url'));
+		allowList.add(FIXTURE_HOST);
+		dns.promises.lookup = (hostname, options) => {
+			if (hostname !== FIXTURE_HOST) {
+				return lookup(hostname, options);
+			}
+			const address = { address: '127.0.0.1', family: 4 };
+			return Promise.resolve(options && options.all ? [address] : address);
+		};
 		server = http.createServer((req, res) => {
 			lastUserAgent = req.headers['user-agent'];
 			const { pathname } = new URL(req.url, 'http://fixture');
@@ -91,13 +106,15 @@ describe('nodebb-plugin-link-preview', () => {
 			}
 			res.writeHead(200, { 'content-type': page.type }).end(page.body);
 		});
-		server.listen(0, host, () => {
-			base = `http://${host}:${server.address().port}`;
-			done();
+		await new Promise((resolve) => {
+			server.listen(0, '127.0.0.1', resolve);
 		});
+		base = `http://${FIXTURE_HOST}:${server.address().port}`;
 	});
 
 	after((done) => {
+		dns.promises.lookup = lookup;
+		allowList.delete(FIXTURE_HOST);
 		server.close(done);
 	});
 
@@ -146,10 +163,11 @@ describe('nodebb-plugin-link-preview', () => {
 		assert.strictEqual(preview, undefined);
 	});
 
-	it('should not fetch private addresses outside the allow-list', async () => {
-		// The fixture server again, under a loopback name that is not the forum's own
-		const loopback = host === 'localhost' ? '127.0.0.1' : 'localhost';
-		assert.strictEqual(await plugin.preview(`http://${loopback}:${server.address().port}/og`), undefined);
+	it('should not fetch private addresses', async () => {
+		// The fixture server again, by loopback name and address instead of FIXTURE_HOST
+		const { port } = server.address();
+		assert.strictEqual(await plugin.preview(`http://localhost:${port}/og`), undefined);
+		assert.strictEqual(await plugin.preview(`http://127.0.0.1:${port}/og`), undefined);
 		assert.strictEqual(await plugin.preview('http://10.0.0.5/'), undefined);
 		assert.strictEqual(await plugin.preview('http://169.254.169.254/latest/meta-data/'), undefined);
 	});

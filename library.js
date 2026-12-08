@@ -94,8 +94,6 @@ async function preview(url) {
 			fetch: fetchSameSite,
 			timeout: TIMEOUT,
 			userAgent: (userAgent && userAgent.trim()) || undefined,
-			// core's request.check() above is the address check, so the forum's allow-list applies
-			allowPrivateIPs: true,
 		});
 		const hostname = new URL(result.url).hostname.replace(/^www\./, '');
 		const preview = {
