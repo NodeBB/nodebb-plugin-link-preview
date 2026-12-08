@@ -76,6 +76,7 @@ async function fetchViaCore(input, init) {
 }
 
 async function preview(url) {
+	const { userAgent } = await meta.settings.get('link-preview');
 	let contentType;
 	// Same redirect rule as before: only follow redirects within the same host (or its www. variant)
 	const fetchSameSite = async (input, init) => {
@@ -92,6 +93,7 @@ async function preview(url) {
 		const result = await getLinkPreview(url, {
 			fetch: fetchSameSite,
 			timeout: TIMEOUT,
+			userAgent: (userAgent && userAgent.trim()) || undefined,
 			// core's request.check() above is the address check, so the forum's allow-list applies
 			allowPrivateIPs: true,
 		});

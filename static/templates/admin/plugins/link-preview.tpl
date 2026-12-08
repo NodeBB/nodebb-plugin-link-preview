@@ -43,6 +43,18 @@
 				</div>
 
 				<div class="mb-4">
+					<h5 class="fw-bold tracking-tight settings-header">Requests</h5>
+
+					<div class="mb-3">
+						<label for="userAgent" class="form-label">User-Agent</label>
+						<input type="text" class="form-control" id="userAgent" name="userAgent" placeholder="Twitterbot/1.0">
+						<p class="form-text">
+							Sent when fetching a link to build its preview. Leave empty to use the default, <code>Twitterbot/1.0</code>, which many sites answer with server-rendered Open Graph tags.
+						</p>
+					</div>
+				</div>
+
+				<div class="mb-4">
 					<h5 class="fw-bold tracking-tight settings-header">Special Embeds</h5>
 
 					<p>
