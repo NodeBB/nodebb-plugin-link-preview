@@ -177,6 +177,40 @@ describe('nodebb-plugin-link-preview', () => {
 		assert.strictEqual(lastUserAgent, 'Twitterbot/1.0');
 	});
 
+	it('should escape a malicious attachment URL in the failure placeholder', async () => {
+		await meta.settings.set('link-preview', {
+			userAgent: '',
+			embedHtml: 'on',
+			embedImage: 'on',
+			embedAudio: 'on',
+			embedVideo: 'on',
+			embedIframe: 'on',
+		});
+		const crypto = require('crypto');
+		const url = 'https://example.invalid/x.pdf#"><img src=x onerror="alert(1)">';
+		const hash = crypto.createHash('sha256').update(url).digest('hex');
+		await db.setObject(`attachment:${hash}`, {
+			url,
+			mediaType: 'application/pdf',
+		});
+		try {
+			const payload = await plugin.onParse({
+				type: 'default',
+				postData: {
+					content: '<p>see attachment</p>',
+					pid: 999999,
+					attachments: [hash],
+				},
+			});
+			const { content } = payload.postData;
+			assert.ok(content.includes('&quot;&gt;&lt;img'), `placeholder URL not escaped: ${content}`);
+			assert.ok(!content.includes('<img src=x'), `injected tag present: ${content}`);
+			assert.ok(!content.includes('onerror="alert'), `injected handler present: ${content}`);
+		} finally {
+			await db.delete(`attachment:${hash}`);
+		}
+	});
+
 	it('should send the User-Agent configured in the plugin settings', async () => {
 		await meta.settings.set('link-preview', { userAgent: 'MyForumBot/1.0 (+https://example.org)' });
 		await plugin.preview(`${base}/og?ua=custom`);

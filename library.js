@@ -14,6 +14,7 @@ const cache = cacheCreate({
 	ttl: 0,
 });
 const posts = nodebb.require('./src/posts');
+const utils = nodebb.require('./src/utils');
 const postsCache = nodebb.require('./src/posts/cache');
 const websockets = nodebb.require('./src/socket.io');
 const routeHelpers = nodebb.require('./src/routes/helpers');
@@ -21,6 +22,22 @@ const routeHelpers = nodebb.require('./src/routes/helpers');
 const controllers = require('./lib/controllers');
 
 const MAX_PREVIEWS_PER_POST = 10;
+
+function escapeRegExp(str) {
+	return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildPlaceholderHtml(url) {
+	try {
+		const { protocol } = new URL(url);
+		if (protocol !== 'http:' && protocol !== 'https:') {
+			return '';
+		}
+	} catch {
+		return '';
+	}
+	return `<p><a href="${utils.escapeHTML(url)}" rel="nofollow ugc">${utils.escapeHTML(url)}</a></p>`;
+}
 
 const plugin = module.exports;
 
@@ -188,7 +205,7 @@ async function process(content, { type, pid, tid, attachments }) {
 		const attachmentData = await posts.attachments.getAttachments(attachments);
 		await Promise.all(attachmentData.filter(Boolean).map(async (attachment) => {
 			const { url, _type } = attachment;
-			const isInlineImage = new RegExp(`<img.+?src="${url}".+?>`).test(content);
+			const isInlineImage = new RegExp(`<img.+?src="${escapeRegExp(url)}".+?>`).test(content);
 			if (isInlineImage) {
 				return;
 			}
@@ -261,7 +278,7 @@ async function process(content, { type, pid, tid, attachments }) {
 			}
 		} else {
 			if (options.type === 'attachment') {
-				placeholderHtml += `<p><a href="${url}" rel="nofollow ugc">${url}</a></p>`;
+				placeholderHtml += buildPlaceholderHtml(url);
 			}
 			cold.add(url);
 		}
@@ -306,7 +323,7 @@ async function process(content, { type, pid, tid, attachments }) {
 			}));
 
 			const placeholderHtml = Array.from(failures).reduce((html, cur) => {
-				html += `<p><a href="${cur}" rel="nofollow ugc">${cur}</a></p>`;
+				html += buildPlaceholderHtml(cur);
 				return html;
 			}, '');
 			let modified = content;
