@@ -42,7 +42,7 @@
     "@eslint/js": "10.0.1",
     "eslint-config-nodebb": "2.0.7",
     "husky": "9.1.7",
-    "lint-staged": "17.7.0"
+    "lint-staged": "17.7.1"
   },
   "dependencies": {
     "linkpeek": "^3.6.0",
