@@ -27,13 +27,17 @@ function escapeRegExp(str) {
 	return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function buildPlaceholderHtml(url) {
+function isPreviewableUrl(url) {
 	try {
-		const { protocol } = new URL(url);
-		if (protocol !== 'http:' && protocol !== 'https:') {
-			return '';
-		}
+		const { protocol } = new URL(String(url));
+		return protocol === 'http:' || protocol === 'https:';
 	} catch {
+		return false;
+	}
+}
+
+function buildPlaceholderHtml(url) {
+	if (!isPreviewableUrl(url)) {
 		return '';
 	}
 	return `<p><a href="${utils.escapeHTML(url)}" rel="nofollow ugc">${utils.escapeHTML(url)}</a></p>`;
@@ -205,6 +209,9 @@ async function process(content, { type, pid, tid, attachments }) {
 		const attachmentData = await posts.attachments.getAttachments(attachments);
 		await Promise.all(attachmentData.filter(Boolean).map(async (attachment) => {
 			const { url, _type } = attachment;
+			if (!isPreviewableUrl(url)) {
+				return;
+			}
 			const isInlineImage = new RegExp(`<img.+?src="${escapeRegExp(url)}".+?>`).test(content);
 			if (isInlineImage) {
 				return;
@@ -375,6 +382,10 @@ async function process(content, { type, pid, tid, attachments }) {
 }
 
 async function render(preview) {
+	// Never emit markup whose URL could run script in the forum origin (e.g. stale cache entries)
+	if (!isPreviewableUrl(preview.url)) {
+		return false;
+	}
 	const { app } = nodebb.require('./src/webserver');
 	const { embedHtml, embedImage, embedAudio, embedVideo, embedIframe } = await meta.settings.get('link-preview');
 

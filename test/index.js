@@ -211,6 +211,40 @@ describe('nodebb-plugin-link-preview', () => {
 		}
 	});
 
+	it('should not render a javascript: attachment URL as a preview', async () => {
+		await meta.settings.set('link-preview', {
+			userAgent: '',
+			embedHtml: 'on',
+			embedImage: 'on',
+			embedAudio: 'on',
+			embedVideo: 'on',
+			embedIframe: 'on',
+		});
+		const crypto = require('crypto');
+		const url = "javascript:void(parent.__xss='attack:'+parent.document.domain)";
+		const hash = crypto.createHash('sha256').update(url).digest('hex');
+		await db.setObject(`attachment:${hash}`, {
+			url,
+			mediaType: 'text/plain',
+		});
+		try {
+			const payload = await plugin.onParse({
+				type: 'default',
+				postData: {
+					content: '<p>see attachment</p>',
+					pid: 999999,
+					attachments: [hash],
+				},
+			});
+			const { content } = payload.postData;
+			assert.ok(!content.includes('<iframe'), `iframe rendered for javascript: URL: ${content}`);
+			assert.ok(!content.includes('javascript:'), `javascript: URL leaked into content: ${content}`);
+			assert.ok(!content.includes('__xss'), `payload leaked into content: ${content}`);
+		} finally {
+			await db.delete(`attachment:${hash}`);
+		}
+	});
+
 	it('should send the User-Agent configured in the plugin settings', async () => {
 		await meta.settings.set('link-preview', { userAgent: 'MyForumBot/1.0 (+https://example.org)' });
 		await plugin.preview(`${base}/og?ua=custom`);
