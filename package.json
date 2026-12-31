@@ -45,7 +45,7 @@
     "lint-staged": "17.7.0"
   },
   "dependencies": {
-    "linkpeek": "^3.6.0",
+    "linkpeek": "^4.0.0",
     "validator": "^13.11.0"
   }
 }
